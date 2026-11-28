@@ -24,6 +24,12 @@ let catalogoDB = clonar(repuestosDisponiblesMock)
 const tieneSesionApi = () => Boolean(localStorage.getItem('sm_token'))
 const esIdNumerico = (id) => typeof id === 'number' || /^\d+$/.test(String(id || ''))
 
+const extraerErrorApi = (err, fallback) =>
+  err?.response?.data?.message ||
+  err?.response?.data?.error ||
+  err?.message ||
+  fallback
+
 export const calcularTotalOrden = (orden) => {
   if (!orden) return 0
 
@@ -70,8 +76,17 @@ const mapearDetalleDto = (dto) => {
 
 const normalizarOrden = (orden) => {
   const copia = clonar(orden)
+  copia.cliente = copia.cliente || copia.clienteNombre || 'Cliente'
+  copia.vehiculo = copia.vehiculo || copia.vehiculoDescripcion || copia.moto || 'Vehículo'
+  copia.placa = copia.placa || copia.vehiculoPlaca || 'SIN-PLACA'
+  copia.servicio = copia.servicio || copia.descripcionProblema || 'Servicio general'
+  copia.fechaIngreso = copia.fechaIngreso || (copia.fechaCreacion ? String(copia.fechaCreacion).slice(0, 10) : new Date().toISOString().slice(0, 10))
   copia.costoManoObra = Math.max(0, Number(copia.costoManoObra) || 0)
-  copia.solicitudesPiezas = Array.isArray(copia.solicitudesPiezas) ? copia.solicitudesPiezas : []
+  copia.solicitudesPiezas = Array.isArray(copia.solicitudesPiezas)
+    ? copia.solicitudesPiezas
+    : Array.isArray(copia.detalles)
+      ? copia.detalles.map(mapearDetalleDto)
+      : []
   copia.garantia = copia.garantia || {
     estadoGarantia: 'PENDIENTE',
     checklist: {
@@ -91,7 +106,10 @@ const normalizarOrden = (orden) => {
   if (!copia.garantia.estadoGarantia) {
     copia.garantia.estadoGarantia = copia.garantia.certificada ? 'VIGENTE' : 'PENDIENTE'
   }
-  copia.totalOrden = calcularTotalOrden(copia)
+  copia.totalOrden =
+    copia.totalOrden != null && !Number.isNaN(Number(copia.totalOrden))
+      ? Number(copia.totalOrden)
+      : calcularTotalOrden(copia)
   return copia
 }
 
@@ -99,28 +117,45 @@ ordenesDB = ordenesDB.map(normalizarOrden)
 
 export const ordenesService = {
   async obtenerOrdenes() {
+    if (tieneSesionApi()) {
+      const { data } = await api.get('/ordenes', { params: { size: 100 } })
+      const lista = Array.isArray(data) ? data : (data?.content || [])
+      ordenesDB = lista.map(normalizarOrden)
+      return clonar(ordenesDB)
+    }
     return ordenesDB.map(normalizarOrden)
   },
 
   async obtenerMecanicos() {
+    if (tieneSesionApi()) {
+      try {
+        const { data } = await api.get('/usuarios', { params: { rol: 'MECANICO', size: 50 } })
+        const lista = Array.isArray(data) ? data : (data?.content || [])
+        if (lista.length > 0) {
+          return lista.map((u) => ({
+            id: u.id,
+            nombre: u.nombre || u.nombreCompleto || u.email
+          }))
+        }
+      } catch {
+        // Fallback a lista local si /usuarios no está expuesto para este rol
+      }
+    }
     return clonar(mecanicosMock)
   },
 
   async obtenerRepuestos() {
-    try {
-      const { data } = await api.get('/piezas', { params: { size: 50 } })
-      const contenido = Array.isArray(data) ? data : data?.content
-      if (Array.isArray(contenido) && contenido.length > 0) {
-        catalogoDB = contenido.map((p) => ({
-          id: p.id,
-          sku: p.sku || `REP-${p.id}`,
-          nombre: p.nombre,
-          stock: Number(p.stockActual ?? p.stock ?? 0),
-          precioVenta: Number(p.precioVenta ?? p.precio ?? 0)
-        }))
-      }
-    } catch {
-      // Mantiene el catálogo local si el endpoint aún no está disponible o sin sesión activa
+    if (tieneSesionApi()) {
+      const { data } = await api.get('/piezas', { params: { size: 100 } })
+      const contenido = Array.isArray(data) ? data : (data?.content || [])
+      catalogoDB = contenido.map((p) => ({
+        id: p.id,
+        sku: p.sku || `REP-${p.id}`,
+        nombre: p.nombre,
+        stock: Number(p.stockActual ?? p.stock ?? 0),
+        precioVenta: Number(p.precioVenta ?? p.precio ?? 0)
+      }))
+      return clonar(catalogoDB)
     }
     return clonar(catalogoDB)
   },
@@ -128,28 +163,24 @@ export const ordenesService = {
   async obtenerDetallesOrden(ordenId) {
     const orden = ordenesDB.find((o) => String(o.id) === String(ordenId))
     if (tieneSesionApi() && esIdNumerico(ordenId)) {
-      try {
-        const [{ data: detallesData }, { data: costosData }] = await Promise.all([
-          api.get(`/ordenes/${ordenId}/detalles`),
-          api.get(`/ordenes/${ordenId}/costos`)
-        ])
-        const mapeados = Array.isArray(detallesData) ? detallesData.map(mapearDetalleDto) : []
-        if (orden) {
-          orden.solicitudesPiezas = mapeados
-          if (costosData?.costoManoObra != null) {
-            orden.costoManoObra = Number(costosData.costoManoObra) || 0
-          }
-          orden.totalOrden =
-            costosData?.totalOrden != null
-              ? Number(costosData.totalOrden)
-              : calcularTotalOrden(orden)
+      const [{ data: detallesData }, { data: costosData }] = await Promise.all([
+        api.get(`/ordenes/${ordenId}/detalles`),
+        api.get(`/ordenes/${ordenId}/costos`)
+      ])
+      const mapeados = Array.isArray(detallesData) ? detallesData.map(mapearDetalleDto) : []
+      if (orden) {
+        orden.solicitudesPiezas = mapeados
+        if (costosData?.costoManoObra != null) {
+          orden.costoManoObra = Number(costosData.costoManoObra) || 0
         }
-        return {
-          solicitudesPiezas: clonar(mapeados),
-          totalOrden: orden ? orden.totalOrden : Number(costosData?.totalOrden ?? 0)
-        }
-      } catch {
-        // Respaldo local si el backend no responde
+        orden.totalOrden =
+          costosData?.totalOrden != null
+            ? Number(costosData.totalOrden)
+            : calcularTotalOrden(orden)
+      }
+      return {
+        solicitudesPiezas: clonar(mapeados),
+        totalOrden: orden ? orden.totalOrden : Number(costosData?.totalOrden ?? 0)
       }
     }
     return {
@@ -159,6 +190,17 @@ export const ordenesService = {
   },
 
   async crearOrden(payload) {
+    if (tieneSesionApi()) {
+      try {
+        const { data } = await api.post('/ordenes', payload)
+        const creada = normalizarOrden(data)
+        ordenesDB.unshift(creada)
+        return clonar(creada)
+      } catch (err) {
+        throw new Error(extraerErrorApi(err, 'No se pudo crear la orden en el servidor.'))
+      }
+    }
+
     const nuevaOrden = normalizarOrden({
       id: payload.id ?? `ORD-${String(ordenesDB.length + 1).padStart(3, '0')}`,
       cliente: payload.cliente,
@@ -171,39 +213,21 @@ export const ordenesService = {
       motivoCancelacion: null,
       fechaIngreso: payload.fechaIngreso ?? new Date().toISOString().slice(0, 10),
       costoManoObra: payload.costoManoObra ?? 0,
-      garantia: payload.garantia ?? {
-        estadoGarantia: 'PENDIENTE',
-        checklist: {
-          torque: false,
-          frenos: false,
-          sistemaElectrico: false,
-          pruebaRuta: false,
-          estanqueidadEmpaques: false
-        },
-        observaciones: '',
-        dias: 30,
-        kilometros: 1000,
-        kmEntrega: null,
-        seriesLotesPiezas: '',
-        certificada: false
-      },
+      garantia: payload.garantia,
       solicitudesPiezas: payload.solicitudesPiezas ?? []
     })
 
     ordenesDB.unshift(nuevaOrden)
     return normalizarOrden(nuevaOrden)
   },
-    async actualizarEstadoOrden(ordenId, nuevoEstado, motivoCancelacion = null) {
+
+  async actualizarEstadoOrden(ordenId, nuevoEstado, motivoCancelacion = null) {
     if (!ESTADOS_ORDEN_VALIDOS.includes(nuevoEstado)) {
       throw new Error(`Estado de orden no válido: ${nuevoEstado}`)
     }
 
     const orden = ordenesDB.find((o) => String(o.id) === String(ordenId))
-    if (!orden) {
-      throw new Error(`No se encontró la orden ${ordenId}.`)
-    }
-
-    if (orden.estado === 'ENTREGADA' || orden.estado === 'CANCELADA') {
+    if (orden && (orden.estado === 'ENTREGADA' || orden.estado === 'CANCELADA')) {
       throw new Error(`La orden está en estado terminal ${orden.estado} y no puede cambiar de estado.`)
     }
 
@@ -213,15 +237,24 @@ export const ordenesService = {
 
     if (tieneSesionApi() && esIdNumerico(ordenId)) {
       try {
-        await api.patch(`/ordenes/${ordenId}/estado`, {
+        const { data } = await api.patch(`/ordenes/${ordenId}/estado`, {
           estado: nuevoEstado,
           motivoCancelacion: nuevoEstado === 'CANCELADA' ? String(motivoCancelacion).trim() : null
         })
-      } catch (err) {
-        if (err?.response?.data?.message) {
-          throw new Error(err.response.data.message)
+        if (orden) {
+          orden.estado = data?.estado || nuevoEstado
+          orden.motivoCancelacion = nuevoEstado === 'CANCELADA' ? String(motivoCancelacion).trim() : null
+          orden.totalOrden = calcularTotalOrden(orden)
+          return normalizarOrden(orden)
         }
+        return normalizarOrden(data)
+      } catch (err) {
+        throw new Error(extraerErrorApi(err, 'No se pudo actualizar el estado de la orden.'))
       }
+    }
+
+    if (!orden) {
+      throw new Error(`No se encontró la orden ${ordenId}.`)
     }
 
     orden.estado = nuevoEstado
@@ -231,6 +264,7 @@ export const ordenesService = {
 
     return normalizarOrden(orden)
   },
+
   async actualizarGarantiaOrden(ordenId, garantiaPayload, marcarFinalizada = false) {
     const orden = ordenesDB.find((o) => String(o.id) === String(ordenId))
     const nuevoEstado = marcarFinalizada ? 'FINALIZADA' : null
@@ -238,6 +272,20 @@ export const ordenesService = {
 
     if (!garantiaClonada.estadoGarantia) {
       garantiaClonada.estadoGarantia = garantiaClonada.certificada ? 'VIGENTE' : 'PENDIENTE'
+    }
+
+    if (tieneSesionApi() && esIdNumerico(ordenId)) {
+      try {
+        await api.patch(`/ordenes/${ordenId}/garantia`, {
+          ...garantiaClonada,
+          finalizarOrden: Boolean(marcarFinalizada)
+        })
+        if (marcarFinalizada) {
+          await api.patch(`/ordenes/${ordenId}/estado`, { estado: 'FINALIZADA' }).catch(() => {})
+        }
+      } catch (err) {
+        throw new Error(extraerErrorApi(err, 'No se pudo guardar la garantía en el servidor.'))
+      }
     }
 
     if (orden) {
@@ -258,11 +306,7 @@ export const ordenesService = {
 
   async solicitarPiezaOrden(ordenId, { piezaId, cantidad, nota = '', cubiertoPorGarantia = false }) {
     const orden = ordenesDB.find((o) => String(o.id) === String(ordenId))
-    if (!orden) {
-      throw new Error(`No se encontró la orden ${ordenId}.`)
-    }
-
-    if (ESTADOS_ORDEN_BLOQUEADOS_PIEZAS.includes(orden.estado)) {
+    if (orden && ESTADOS_ORDEN_BLOQUEADOS_PIEZAS.includes(orden.estado)) {
       throw new Error(
         `La orden está en estado ${orden.estado}; no se admiten nuevas solicitudes de piezas.`
       )
@@ -293,10 +337,12 @@ export const ordenesService = {
           totalOrden: sincronizado.totalOrden
         }
       } catch (err) {
-        if (err?.response?.data?.message) {
-          throw new Error(err.response.data.message)
-        }
+        throw new Error(extraerErrorApi(err, 'No se pudo registrar la solicitud de pieza.'))
       }
+    }
+
+    if (!orden) {
+      throw new Error(`No se encontró la orden ${ordenId}.`)
     }
 
     const nuevaSolicitud = {
@@ -325,26 +371,17 @@ export const ordenesService = {
 
   async gestionarSolicitudPieza(ordenId, solicitudId, { estado, cubiertoPorGarantia }) {
     const orden = ordenesDB.find((o) => String(o.id) === String(ordenId))
-    if (!orden) {
-      throw new Error(`No se encontró la orden ${ordenId}.`)
-    }
-
-    if (ESTADOS_ORDEN_BLOQUEADOS_PIEZAS.includes(orden.estado)) {
+    if (orden && ESTADOS_ORDEN_BLOQUEADOS_PIEZAS.includes(orden.estado)) {
       throw new Error(
         `La orden está en estado ${orden.estado}; no se pueden aprobar ni rechazar piezas.`
       )
     }
 
-    const solicitud = (orden.solicitudesPiezas || []).find((s) => String(s.id) === String(solicitudId))
-    if (!solicitud) {
-      throw new Error('No se encontró la solicitud de pieza indicada.')
-    }
-
-    if (solicitud.estado === 'REVERTIDA') {
+    const solicitud = (orden?.solicitudesPiezas || []).find((s) => String(s.id) === String(solicitudId))
+    if (solicitud?.estado === 'REVERTIDA') {
       throw new Error('Una solicitud revertida no puede modificarse.')
     }
-
-    if (estado === 'RECHAZADA' && solicitud.estado === 'APROBADA') {
+    if (estado === 'RECHAZADA' && solicitud?.estado === 'APROBADA') {
       throw new Error('No se puede rechazar una pieza que ya fue aprobada.')
     }
 
@@ -363,10 +400,12 @@ export const ordenesService = {
           totalOrden: sincronizado.totalOrden
         }
       } catch (err) {
-        if (err?.response?.data?.message) {
-          throw new Error(err.response.data.message)
-        }
+        throw new Error(extraerErrorApi(err, 'No se pudo actualizar el estado de la pieza.'))
       }
+    }
+
+    if (!orden || !solicitud) {
+      throw new Error('No se encontró la orden o la solicitud de pieza indicada.')
     }
 
     const repuesto = catalogoDB.find((r) => String(r.id) === String(solicitud.piezaId))
@@ -405,11 +444,7 @@ export const ordenesService = {
 
   async actualizarManoObraOrden(ordenId, costoManoObra) {
     const orden = ordenesDB.find((o) => String(o.id) === String(ordenId))
-    if (!orden) {
-      throw new Error(`No se encontró la orden ${ordenId}.`)
-    }
-
-    if (orden.estado === 'ENTREGADA' || orden.estado === 'CANCELADA') {
+    if (orden && (orden.estado === 'ENTREGADA' || orden.estado === 'CANCELADA')) {
       throw new Error(`La orden está en estado ${orden.estado}; no se puede modificar la mano de obra.`)
     }
 
@@ -423,19 +458,23 @@ export const ordenesService = {
         const { data } = await api.patch(`/ordenes/${ordenId}/mano-obra`, {
           costoManoObra: valorManoObra
         })
-        orden.costoManoObra = Number(data?.costoManoObra ?? valorManoObra)
-        orden.totalOrden =
-          data?.totalOrden != null ? Number(data.totalOrden) : calcularTotalOrden(orden)
+        if (orden) {
+          orden.costoManoObra = Number(data?.costoManoObra ?? valorManoObra)
+          orden.totalOrden =
+            data?.totalOrden != null ? Number(data.totalOrden) : calcularTotalOrden(orden)
+        }
         return {
           ordenId,
-          costoManoObra: orden.costoManoObra,
-          totalOrden: orden.totalOrden
+          costoManoObra: orden ? orden.costoManoObra : valorManoObra,
+          totalOrden: orden ? orden.totalOrden : Number(data?.totalOrden ?? valorManoObra)
         }
       } catch (err) {
-        if (err?.response?.data?.message) {
-          throw new Error(err.response.data.message)
-        }
+        throw new Error(extraerErrorApi(err, 'No se pudo actualizar la mano de obra.'))
       }
+    }
+
+    if (!orden) {
+      throw new Error(`No se encontró la orden ${ordenId}.`)
     }
 
     orden.costoManoObra = valorManoObra
