@@ -621,6 +621,8 @@
 
     <ClientesPanel v-else-if="activeSection === 'clientes'" />
 
+    <CredencialesPanel v-else-if="activeSection === 'credenciales'" />
+
     <section v-else-if="activeSection === 'trabajadores'" class="card display-section">
       <div class="card-header-flex">
         <div class="analytics-left">
@@ -775,7 +777,7 @@ import { listarInventario } from '../services/inventarioService'
 import { obtenerEstadoCaja, registrarMovimientoCaja } from '../services/finanzasService'
 import { ref, reactive, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { useRoute } from 'vue-router'
-import { ClipboardList, LayoutDashboard, List, LayoutGrid } from 'lucide-vue-next'
+import { ClipboardList, LayoutDashboard, List, LayoutGrid, KeyRound } from 'lucide-vue-next'
 import {
   Users, Search, DollarSign, TrendingDown, Settings, Eye, Edit3, UserPlus, UserMinus, X,
   CreditCard, PlusCircle, Package, CalendarRange, ArrowLeftRight, Layers, ChevronDown, ChevronLeft
@@ -784,6 +786,7 @@ import AppShell from '../components/AppShell.vue'
 import MetricsMenu from '../components/MetricsMenu.vue'
 import InventoryPanel from '../components/InventoryPanel.vue'
 import ClientesPanel from '../components/ClientesPanel.vue'
+import CredencialesPanel from '../components/CredencialesPanel.vue'
 import WorkersMetrics from '../components/WorkersMetrics.vue'
 import { formatCOP } from '../data/productos'
 
@@ -798,6 +801,7 @@ const navItems = [
   { key: 'inventario', label: 'Inventario', icon: Package },
   { key: 'trabajadores', label: 'Trabajadores', icon: Users },
   { key: 'clientes', label: 'Clientes', icon: UserPlus },
+  { key: 'credenciales', label: 'Credenciales', icon: KeyRound },
   { key: 'auditoria', label: 'Auditoría', icon: LayoutDashboard },
   { key: 'dashboard-bi', label: 'Dashboard BI', icon: LayoutDashboard },
   { key: 'proveedores', label: 'Proveedores', icon: Package }
@@ -845,7 +849,7 @@ const handleNavigate = (key) => {
     activeSection.value = 'finanzas'
     return
   }
-  if (key === 'inventario' || key === 'trabajadores' || key === 'clientes') {
+  if (key === 'inventario' || key === 'trabajadores' || key === 'clientes' || key === 'credenciales') {
     activeSection.value = key
     return
   }
@@ -857,7 +861,7 @@ watch(
   (sec) => {
     if (sec === 'finanzas') {
       activeSection.value = 'finanzas'
-    } else if (sec === 'inventario' || sec === 'trabajadores' || sec === 'clientes') {
+    } else if (sec === 'inventario' || sec === 'trabajadores' || sec === 'clientes' || sec === 'credenciales') {
       activeSection.value = sec
     }
   },
