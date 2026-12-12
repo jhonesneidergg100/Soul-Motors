@@ -5,7 +5,7 @@
     :activeKey="activeTab"
     title="Panel de Taller y Mecánica"
     subtitle=""
-    @navigate="activeTab = $event"
+    @navigate="irATab"
     @toggle-theme="$emit('toggle-theme')"
     @logout="$emit('change-view', 'login')"
   >
@@ -444,10 +444,12 @@ defineEmits(['change-view', 'toggle-theme'])
 
 const navItems = [
   { key: 'ordenes', label: 'Mis órdenes', icon: ClipboardList },
+  { key: 'mis-tareas', label: 'Mis Tareas', icon: CheckSquare },
   { key: 'repuestos', label: 'Repuestos', icon: Package },
   { key: 'historial', label: 'Historial por placa', icon: History }
 ]
 const activeTab = ref('ordenes')
+const irATab = (key) => { if (key !== 'mis-tareas') activeTab.value = key }
 const tabs = {
   ordenes: { title: 'Mis Órdenes de Trabajo', sub: 'Ordenadas por prioridad: solo ves las reparaciones asignadas a ti', placeholder: 'Buscar placa, moto o servicio...' },
   repuestos: { title: 'Consulta Rápida de Repuestos', sub: 'Existencias en bodega. Las solicitudes las aprueba el Administrador', placeholder: 'Buscar repuesto...' },
