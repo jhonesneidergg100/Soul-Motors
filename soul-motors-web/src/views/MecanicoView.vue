@@ -246,14 +246,17 @@
 
       <div class="section-box">
         <div class="section-title"><ShieldCheck :size="14" /> Checklist técnico de calidad ({{ checklistDoneCount(manageOrder) }}/{{ checklistItems.length }})</div>
-        <label v-for="item in checklistItems" :key="item.key" :class="['check-item', { done: Boolean(manageOrder.checklist[item.key]) }]">
+        <label v-for="item in checklistItems" :key="item.key" :class="['check-item', 'check-card', { done: Boolean(manageOrder.checklist[item.key]) }]">
           <input
             type="checkbox"
             :checked="Boolean(manageOrder.checklist[item.key])"
             :disabled="isClosed(manageOrder)"
             @change="toggleChecklistItem(manageOrder, item.key, $event)"
           />
-          <span>{{ item.label }}</span>
+          <span class="check-item-body">
+            <strong>{{ item.label }}</strong>
+            <small>{{ item.desc }}</small>
+          </span>
         </label>
       </div>
 
@@ -512,11 +515,11 @@ const filteredParts = computed(() => {
 })
 
 const checklistItems = [
-  { key: 'torque', label: 'Torque y tornillería crítica' },
-  { key: 'frenos', label: 'Frenos y transmisión (tensión y holgura)' },
-  { key: 'electrico', label: 'Sistema eléctrico y luces' },
-  { key: 'estanqueidad', label: 'Estanqueidad: sin fugas en empaques intervenidos' },
-  { key: 'ruta', label: 'Prueba de ruta aprobada' }
+  { key: 'torque', label: 'Torque y Ajuste Mecánico', desc: 'Verificación de par de apriete en tornillería crítica' },
+  { key: 'frenos', label: 'Sistema de Frenos y Transmisión', desc: 'Pastillas, discos, nivel de líquido, purga, tensión y holgura' },
+  { key: 'electrico', label: 'Sistema Eléctrico', desc: 'Carga de batería, luces, tablero y sensores' },
+  { key: 'estanqueidad', label: 'Estanqueidad de Empaques', desc: 'Ausencia de fugas en zonas intervenidas' },
+  { key: 'ruta', label: 'Prueba de Ruta', desc: 'Recorrido dinámico sin ruidos ni vibraciones' }
 ]
 const emptyChecklist = () => ({ torque: false, frenos: false, electrico: false, estanqueidad: false, ruta: false })
 const allChecked = () => ({ torque: true, frenos: true, electrico: true, estanqueidad: true, ruta: true })
@@ -975,6 +978,14 @@ const filteredHistory = computed(() => {
 .check-item:hover { background: rgba(230, 126, 34, 0.08); }
 .check-item.done span { color: #2ECC71; }
 .check-item input { accent-color: #E67E22; width: 16px; height: 16px; }
+.check-card { align-items: flex-start; border: 1px solid var(--border-color); padding: 10px 12px; margin-bottom: 8px; }
+.check-card:last-child { margin-bottom: 0; }
+.check-card.done { border-color: rgba(46, 204, 113, 0.5); background: rgba(46, 204, 113, 0.08); }
+.check-card input { margin-top: 2px; flex-shrink: 0; }
+.check-item-body { display: flex; flex-direction: column; gap: 2px; }
+.check-item-body strong { font-size: 13px; font-weight: 700; color: var(--text-primary); }
+.check-item-body small { font-size: 12px; color: var(--text-secondary); line-height: 1.3; }
+.check-card.done .check-item-body strong { color: #2ECC71; }
 .cart-empty { font-size: 12px; color: var(--text-secondary); margin: 0; }
 .part-line { display: flex; justify-content: space-between; align-items: center; font-size: 13px; padding: 6px 4px; border-top: 1px solid var(--border-color); gap: 8px; }
 .btn-mini { background: rgba(230, 126, 34, 0.15); color: #E67E22; border: 1px solid #E67E22; border-radius: 6px; padding: 4px 10px; font-size: 11px; font-weight: 600; cursor: pointer; display: flex; align-items: center; gap: 4px; }

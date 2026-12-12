@@ -144,6 +144,7 @@
                   type="button"
                   class="action-btn"
                   :class="{ active: ordenSeleccionada?.id === orden.id }"
+                  :disabled="esEstadoTerminal(orden.estado)"
                   @click="seleccionarOrdenLiquidacion(orden)"
                   title="Mano de Obra, Cobertura de Garantía y Total"
                 >
