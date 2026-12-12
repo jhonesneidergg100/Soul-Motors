@@ -14,7 +14,7 @@
     <template v-if="activeSection === 'finanzas'">
       <template v-if="apartadoFinanzas === 'gerencial'">
         <section class="card analytics-section">
-          <div class="analytics-header">
+          <div class="analytics-header gerencial-header">
             <div class="gerencial-head-left">
               <h3>{{ modoGerencial === 'ventas' ? 'Ventas por periodo' : 'Rotación de inventario' }}</h3>
               <p>{{ modoGerencial === 'ventas' ? 'Comparativa continua de ventas, ingresos del taller y comportamiento por periodo' : 'Comparativa de consumo y unidades vendidas (Mes actual)' }}</p>
@@ -1754,6 +1754,8 @@ onUnmounted(() => {
 .text-danger { color: #E74C3C; }
 .analytics-section { display: flex; flex-direction: column; gap: 18px; }
 .analytics-header, .card-header-flex { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px; }
+.gerencial-header { flex-direction: column; align-items: stretch; }
+.gerencial-header .header-right { width: 100%; justify-content: flex-start; flex-wrap: wrap; min-height: 38px; }
 .analytics-left { display: flex; align-items: center; gap: 14px; }
 .analytics-title h3, .header-titles-group h3 { font-size: 17px; font-weight: 600; margin: 0 0 4px; }
 .analytics-title p, .header-titles-group p { font-size: 12px; color: var(--text-secondary); margin: 0; }

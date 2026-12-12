@@ -974,6 +974,8 @@ onUnmounted(() => {
 
 .detalle-resumen {
   margin: 0;
+  flex: 1;
+  min-width: 0;
   line-height: 1.45;
   font-size: 13px;
   font-weight: 600;
